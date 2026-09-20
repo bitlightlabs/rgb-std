@@ -10,13 +10,11 @@ use core::num::NonZeroU64;
 use std::collections::{HashMap, HashSet};
 
 use amplify::confinement::SmallOrdMap;
-use hypersonic::Opid;
-use rgb::{OperationSeals, RgbSeal};
+use hypersonic::{AuthToken, Opid};
+use rgb::{OperationSeals, RgbSeal, RgbSealDef};
 use single_use_seals::{PublishedWitness, SealWitness};
 
 use crate::CellAddr;
-
-const SEALS_MATCH_BATCH_UP_TO_MAX: u16 = 2048;
 
 #[derive(Clone, Debug)]
 pub struct KnownOperationAuxMatches<Seal: RgbSeal> {
@@ -25,7 +23,9 @@ pub struct KnownOperationAuxMatches<Seal: RgbSeal> {
 }
 
 impl<Seal: RgbSeal> Default for KnownOperationAuxMatches<Seal> {
-    fn default() -> Self { Self { seal_definitions: Vec::new(), witnesses: Vec::new() } }
+    fn default() -> Self {
+        Self { seal_definitions: Vec::new(), witnesses: Vec::new() }
+    }
 }
 
 /// Witness transaction confirmation status.
@@ -48,11 +48,21 @@ impl WitnessStatus {
     const OFFCHAIN: u64 = u64::MAX ^ 0x02;
     const ARCHIVED: u64 = u64::MAX;
 
-    pub fn is_mined(&self) -> bool { matches!(self, Self::Mined(_)) }
-    pub fn is_valid(&self) -> bool { !matches!(self, Self::Archived) }
-    pub fn is_tentative(&self) -> bool { matches!(self, Self::Tentative) }
-    pub fn is_archived(&self) -> bool { matches!(self, Self::Archived) }
-    pub fn is_offchain(&self) -> bool { matches!(self, Self::Offchain) }
+    pub fn is_mined(&self) -> bool {
+        matches!(self, Self::Mined(_))
+    }
+    pub fn is_valid(&self) -> bool {
+        !matches!(self, Self::Archived)
+    }
+    pub fn is_tentative(&self) -> bool {
+        matches!(self, Self::Tentative)
+    }
+    pub fn is_archived(&self) -> bool {
+        matches!(self, Self::Archived)
+    }
+    pub fn is_offchain(&self) -> bool {
+        matches!(self, Self::Offchain)
+    }
     pub fn is_mature(self, last_block_height: u64, min_confirmations: u32) -> bool {
         let Self::Mined(height) = self else {
             return false;
@@ -76,8 +86,12 @@ impl WitnessStatus {
         }
     }
 
-    pub fn is_better(self, other: Self) -> bool { self.quasi_height() < other.quasi_height() }
-    pub fn is_worse(self, other: Self) -> bool { !self.is_better(other) }
+    pub fn is_better(self, other: Self) -> bool {
+        self.quasi_height() < other.quasi_height()
+    }
+    pub fn is_worse(self, other: Self) -> bool {
+        !self.is_better(other)
+    }
     pub fn best(self, other: Self) -> Self {
         if self.is_better(other) {
             self
@@ -109,7 +123,9 @@ impl From<[u8; 8]> for WitnessStatus {
 }
 
 impl From<WitnessStatus> for [u8; 8] {
-    fn from(value: WitnessStatus) -> Self { (u64::MAX - value.quasi_height()).to_be_bytes() }
+    fn from(value: WitnessStatus) -> Self {
+        (u64::MAX - value.quasi_height()).to_be_bytes()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -235,6 +251,42 @@ pub trait PileSession {
         up_to: u16,
     ) -> SmallOrdMap<u16, <Self::Seal as RgbSeal>::Definition>;
 
+    fn seal_checked(
+        &mut self,
+        addr: CellAddr,
+        auth: AuthToken,
+    ) -> Option<<Self::Seal as RgbSeal>::Definition> {
+        self.seal(addr).filter(|seal| seal.auth_token() == auth)
+    }
+
+    fn seals_for_checked(
+        &mut self,
+        cells: impl IntoIterator<Item = (CellAddr, AuthToken)>,
+    ) -> Vec<(CellAddr, <Self::Seal as RgbSeal>::Definition)> {
+        let expected = cells.into_iter().collect::<HashMap<_, _>>();
+        self.seals_for(expected.keys().copied())
+            .into_iter()
+            .filter(|(addr, seal)| expected.get(addr) == Some(&seal.auth_token()))
+            .collect()
+    }
+
+    fn seals_checked(
+        &mut self,
+        opid: Opid,
+        auths: &[AuthToken],
+    ) -> SmallOrdMap<u16, <Self::Seal as RgbSeal>::Definition> {
+        let definitions = self.seals_for_checked(auths.iter().enumerate().map(|(pos, auth)| {
+            (CellAddr::new(opid, u16::try_from(pos).expect("output position fits u16")), *auth)
+        }));
+        let mut seals = SmallOrdMap::new();
+        for (addr, seal) in definitions {
+            seals
+                .insert(addr.pos, seal)
+                .expect("output definitions fit the operation");
+        }
+        seals
+    }
+
     fn witness_matches(&mut self, opid: Opid, witness: &SealWitness<Self::Seal>) -> bool {
         let wid = witness.published.pub_id();
 
@@ -252,24 +304,17 @@ pub trait PileSession {
             return true;
         }
 
-        if let Some(up_to) = seals
-            .keys()
-            .next_back()
-            .and_then(|no| no.checked_add(1))
-            .filter(|up_to| *up_to <= SEALS_MATCH_BATCH_UP_TO_MAX)
-        {
-            let stored = self.seals(opid, up_to);
-
-            return seals
-                .iter()
-                .all(|(no, seal)| stored.get(no).is_some_and(|stored| stored == seal));
-        }
-
-        seals.iter().all(|(no, seal)| {
-            let addr = CellAddr::new(opid, *no);
-
-            self.seal(addr).is_some_and(|stored| stored == *seal)
-        })
+        let stored = self
+            .seals_for_checked(
+                seals
+                    .iter()
+                    .map(|(pos, seal)| (CellAddr::new(opid, *pos), seal.auth_token())),
+            )
+            .into_iter()
+            .collect::<HashMap<_, _>>();
+        seals
+            .iter()
+            .all(|(pos, seal)| stored.get(&CellAddr::new(opid, *pos)) == Some(seal))
     }
 
     fn known_operation_aux_matches(
@@ -302,9 +347,13 @@ pub trait PileSession {
         matches
     }
 
-    fn preload_aux_reads(&mut self, ops: impl IntoIterator<Item = (Opid, u16)>) { let _ = ops; }
+    fn preload_aux_reads(&mut self, ops: impl IntoIterator<Item = (Opid, u16)>) {
+        let _ = ops;
+    }
 
-    fn preload_seals(&mut self, addrs: impl IntoIterator<Item = CellAddr>) { let _ = addrs; }
+    fn preload_seals(&mut self, addrs: impl IntoIterator<Item = CellAddr>) {
+        let _ = addrs;
+    }
 
     /// Preloads the apply-path seal-definition existence for an operation's *own* output cells.
     ///
@@ -370,6 +419,15 @@ pub trait PileSession {
 
     fn op_relations(&mut self, opid: Opid, up_to: u16) -> OpRels<Self::Seal>;
 
+    fn op_relations_checked(&mut self, opid: Opid, auths: &[AuthToken]) -> OpRels<Self::Seal> {
+        let mut relations = self.op_relations(
+            opid,
+            u16::try_from(auths.len()).expect("operation output count fits u16"),
+        );
+        relations.defines = self.seals_checked(opid, auths);
+        relations
+    }
+
     // ── write ─────────────────────────────────────────────────────────────
 
     fn add_witness(
@@ -406,7 +464,9 @@ pub trait PileSession {
     /// method as a no-op to avoid a per-operation database round-trip.  The outer
     /// [`Contract::evaluate_commit`] still calls [`Pile::commit_transaction`] once at the end
     /// to durably persist all accumulated writes.
-    fn include_commit_transaction(&mut self) { self.commit_transaction(); }
+    fn include_commit_transaction(&mut self) {
+        self.commit_transaction();
+    }
 }
 
 /// Persistent storage for contract witness and single-use seal definition data.
@@ -418,13 +478,16 @@ pub trait Pile {
     /// Session type for all I/O access.
     /// For lock-free backends: `type Session<'s> = &'s mut Self`.
     type Session<'s>: PileSession<Seal = Self::Seal, Error = Self::Error>
-    where Self: 's;
+    where
+        Self: 's;
 
     fn new(conf: Self::Conf) -> Result<Self, Self::Error>
-    where Self: Sized;
+    where
+        Self: Sized;
 
     fn load(conf: Self::Conf) -> Result<Self, Self::Error>
-    where Self: Sized;
+    where
+        Self: Sized;
 
     /// Opens a session for all I/O operations.
     fn session(&mut self) -> Self::Session<'_>;

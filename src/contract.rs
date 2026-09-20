@@ -108,7 +108,9 @@ fn contract_cache_max_entries() -> usize {
 }
 
 fn prune_hashset_to<K>(cache: &mut HashSet<K>, max_entries: usize)
-where K: Copy + Eq + Hash {
+where
+    K: Copy + Eq + Hash,
+{
     if cache.len() <= max_entries {
         return;
     }
@@ -120,7 +122,9 @@ where K: Copy + Eq + Hash {
 }
 
 fn prune_hashmap_to<K, V>(cache: &mut HashMap<K, V>, max_entries: usize)
-where K: Copy + Eq + Hash {
+where
+    K: Copy + Eq + Hash,
+{
     if cache.len() <= max_entries {
         return;
     }
@@ -144,14 +148,18 @@ pub enum EitherSeal<Seal> {
 
 impl<Seal> EitherSeal<Seal> {
     pub fn auth_token(&self) -> AuthToken
-    where Seal: RgbSealDef {
+    where
+        Seal: RgbSealDef,
+    {
         match self {
             EitherSeal::Alt(seal) => seal.auth_token(),
             EitherSeal::Token(auth) => *auth,
         }
     }
     pub fn to_explicit(&self) -> Option<Seal>
-    where Seal: Clone {
+    where
+        Seal: Clone,
+    {
         match self {
             EitherSeal::Alt(seal) => Some(seal.clone()),
             EitherSeal::Token(_) => None,
@@ -170,7 +178,9 @@ pub struct Assignment<Seal> {
     pub data: StrictVal,
 }
 impl<Seal> Assignment<Seal> {
-    pub fn new(seal: Seal, data: impl Into<StrictVal>) -> Self { Self { seal, data: data.into() } }
+    pub fn new(seal: Seal, data: impl Into<StrictVal>) -> Self {
+        Self { seal, data: data.into() }
+    }
 }
 impl<Seal> Assignment<EitherSeal<Seal>> {
     pub fn new_external(auth: AuthToken, data: impl Into<StrictVal>) -> Self {
@@ -232,9 +242,13 @@ impl<Wid> Default for OwnedStateStatusCache<Wid> {
 }
 
 impl<Wid> OwnedStateStatusCache<Wid> {
-    fn is_warm(&self) -> bool { self.genesis_opid.is_some() }
+    fn is_warm(&self) -> bool {
+        self.genesis_opid.is_some()
+    }
 
-    fn clear(&mut self) { *self = Self::default(); }
+    fn clear(&mut self) {
+        *self = Self::default();
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -391,7 +405,9 @@ struct GenesisVerificationMemory {
 }
 
 impl GenesisVerificationMemory {
-    fn clear(&mut self) { self.raw = RawState::default(); }
+    fn clear(&mut self) {
+        self.raw = RawState::default();
+    }
 
     fn replace_with_operation(&mut self, opid: Opid, operation: &Operation) {
         self.clear();
@@ -424,9 +440,13 @@ impl GenesisVerificationMemory {
             .expect("verification state is too large");
     }
 
-    fn destructible(&self, addr: CellAddr) -> Option<StateCell> { self.raw.destructible(addr) }
+    fn destructible(&self, addr: CellAddr) -> Option<StateCell> {
+        self.raw.destructible(addr)
+    }
 
-    fn immutable(&self, addr: CellAddr) -> Option<StateValue> { self.raw.immutable(addr) }
+    fn immutable(&self, addr: CellAddr) -> Option<StateValue> {
+        self.raw.immutable(addr)
+    }
 
     fn immutable_data(&self, addr: CellAddr) -> Option<StateData> {
         self.raw.global.get(&addr).cloned()
@@ -498,18 +518,30 @@ pub struct Contract<S: Stock, P: Pile> {
 struct PendingWitnessUpdates<Seal: RgbSeal>(Vec<(Opid, SealWitness<Seal>)>);
 
 impl<Seal: RgbSeal> PendingWitnessUpdates<Seal> {
-    fn is_empty(&self) -> bool { self.0.is_empty() }
-    fn len(&self) -> usize { self.0.len() }
-    fn push(&mut self, update: (Opid, SealWitness<Seal>)) { self.0.push(update); }
-    fn take(&mut self) -> Vec<(Opid, SealWitness<Seal>)> { core::mem::take(&mut self.0) }
+    fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+    fn len(&self) -> usize {
+        self.0.len()
+    }
+    fn push(&mut self, update: (Opid, SealWitness<Seal>)) {
+        self.0.push(update);
+    }
+    fn take(&mut self) -> Vec<(Opid, SealWitness<Seal>)> {
+        core::mem::take(&mut self.0)
+    }
 }
 
 impl<Seal: RgbSeal> Default for PendingWitnessUpdates<Seal> {
-    fn default() -> Self { Self(Vec::new()) }
+    fn default() -> Self {
+        Self(Vec::new())
+    }
 }
 
 impl<Seal: RgbSeal> Clone for PendingWitnessUpdates<Seal> {
-    fn clone(&self) -> Self { Self::default() }
+    fn clone(&self) -> Self {
+        Self::default()
+    }
 }
 
 impl<Seal: RgbSeal> core::fmt::Debug for PendingWitnessUpdates<Seal> {
@@ -845,9 +877,13 @@ impl SelectionPreloadPlan {
         Self { opids, parent_ops: parent_count, parent_edges }
     }
 
-    fn len(&self) -> usize { self.opids.len() }
+    fn len(&self) -> usize {
+        self.opids.len()
+    }
 
-    fn is_empty(&self) -> bool { self.opids.is_empty() }
+    fn is_empty(&self) -> bool {
+        self.opids.is_empty()
+    }
 }
 
 /// Upper bound on opids per preload batch: operation blobs average tens of KB, so an
@@ -923,22 +959,30 @@ impl ConsignmentSelectionBoundaries {
         }
     }
 
-    fn skips_operation(&self, opid: &Opid) -> bool { self.known_opids.contains(opid) }
+    fn skips_operation(&self, opid: &Opid) -> bool {
+        self.known_opids.contains(opid)
+    }
 
     fn skips_immutable_dependency(&self, opid: &Opid) -> bool {
         self.known_opids.contains(opid) || self.immutable_checkpoint_opids.contains(opid)
     }
 
-    fn has_known_cells(&self, addr: &CellAddr) -> bool { self.known_cells.contains(addr) }
+    fn has_known_cells(&self, addr: &CellAddr) -> bool {
+        self.known_cells.contains(addr)
+    }
 
-    fn skips_destructible_dependency(&self, addr: &CellAddr) -> bool { self.has_known_cells(addr) }
+    fn skips_destructible_dependency(&self, addr: &CellAddr) -> bool {
+        self.has_known_cells(addr)
+    }
 }
 
 #[cfg(test)]
 mod consignment_boundary_tests {
     use super::*;
 
-    fn opid(byte: u8) -> Opid { Opid::from([byte; 32]) }
+    fn opid(byte: u8) -> Opid {
+        Opid::from([byte; 32])
+    }
 
     #[test]
     fn new_operation_persists_seals_even_when_every_definition_is_prewarmed() {
@@ -982,23 +1026,26 @@ mod consignment_boundary_tests {
 
         record_last_consume_prewarm_phase_stats(&stats, 108);
 
-        assert_eq!(take_last_consume_phase_stats(), LastConsumePhaseStats {
-            recorded: true,
-            evaluate_total_ms: 108,
-            verify_ms: 11,
-            flush_witness_ms: 12,
-            pending_witness_updates: 13,
-            applied_witness_updates: 14,
-            ledger_commit_ms: 15,
-            pile_commit_ms: 16,
-            prewarm_total_us: 101,
-            prewarm_partition_us: 102,
-            prewarm_known_duplicates_us: 103,
-            prewarm_destructible_inputs_us: 104,
-            prewarm_output_seals_us: 105,
-            prewarm_witnesses_us: 106,
-            prewarm_insert_lookups_us: 107,
-        });
+        assert_eq!(
+            take_last_consume_phase_stats(),
+            LastConsumePhaseStats {
+                recorded: true,
+                evaluate_total_ms: 108,
+                verify_ms: 11,
+                flush_witness_ms: 12,
+                pending_witness_updates: 13,
+                applied_witness_updates: 14,
+                ledger_commit_ms: 15,
+                pile_commit_ms: 16,
+                prewarm_total_us: 101,
+                prewarm_partition_us: 102,
+                prewarm_known_duplicates_us: 103,
+                prewarm_destructible_inputs_us: 104,
+                prewarm_output_seals_us: 105,
+                prewarm_witnesses_us: 106,
+                prewarm_insert_lookups_us: 107,
+            }
+        );
         assert_eq!(
             take_last_consume_phase_stats(),
             LastConsumePhaseStats::default(),
@@ -1200,7 +1247,21 @@ impl<S: Stock, P: Pile> Contract<S, P> {
         let aux_match_witnesses = aux_matches.witnesses.len();
 
         let cache_apply_started_at = Instant::now();
+        let expected = known_ops
+            .iter()
+            .flat_map(|(opid, entry)| {
+                entry
+                    .operation
+                    .destructible_out
+                    .iter()
+                    .enumerate()
+                    .map(|(pos, cell)| (CellAddr::new(*opid, pos as u16), cell.auth))
+            })
+            .collect::<HashMap<_, _>>();
         for (addr, seal) in aux_matches.seal_definitions {
+            if expected.get(&addr) != Some(&seal.auth_token()) {
+                continue;
+            }
             // Non-evicting backstop so `are_seals_known` still resolves after the bounded
             // `seal_def_cache` gets pruned mid-consume (deep all-known closures otherwise re-issue
             // ~5k per-op `seal_definitions_match` DB round-trips ≈ 168s).
@@ -1271,7 +1332,23 @@ impl<S: Stock, P: Pile> Contract<S, P> {
         // but also returns them so they can land in the non-evicting `consume_seal_defs` backstop.
         // That keeps `known_seal` resolving input-cell seals from memory even after the bounded
         // `seal_def_cache` evicts them during a deep closure (otherwise ~5k per-cell DB ≈ 152s).
-        let loaded = self.pile.session().seals_for(cells.iter().copied());
+        let mut expected = HashMap::new();
+        for entry in operations {
+            let opid = entry.operation.opid();
+            for (pos, cell) in entry.operation.destructible_out.iter().enumerate() {
+                let addr = CellAddr::new(opid, pos as u16);
+                if cells.contains(&addr) {
+                    expected.entry(addr).or_insert(cell.auth);
+                }
+            }
+        }
+        let remaining = cells
+            .iter()
+            .filter(|addr| !expected.contains_key(addr))
+            .copied()
+            .collect::<Vec<_>>();
+        expected.extend(self.seal_auths(remaining));
+        let loaded = self.pile.session().seals_for_checked(expected);
         for (addr, seal) in loaded {
             self.consume_seal_defs.insert(addr, seal);
         }
@@ -1369,7 +1446,9 @@ impl<S: Stock, P: Pile> Contract<S, P> {
         );
     }
 
-    fn clear_owned_state_status_cache(&mut self) { self.owned_state_status_cache.clear(); }
+    fn clear_owned_state_status_cache(&mut self) {
+        self.owned_state_status_cache.clear();
+    }
 
     fn ensure_owned_state_status_cache(
         &mut self,
@@ -1425,7 +1504,9 @@ impl<S: Stock, P: Pile> Contract<S, P> {
     fn owned_state_status_context(
         &mut self,
     ) -> OwnedStateStatusContext<<P::Seal as RgbSeal>::WitnessId>
-    where <P::Seal as RgbSeal>::WitnessId: Copy + Ord {
+    where
+        <P::Seal as RgbSeal>::WitnessId: Copy + Ord,
+    {
         let mut cache = core::mem::take(&mut self.owned_state_status_cache);
         self.ensure_owned_state_status_cache(&mut cache);
         let genesis_opid;
@@ -1649,9 +1730,69 @@ impl<S: Stock, P: Pile> Contract<S, P> {
         Ok(contract)
     }
 
-    pub fn contract_id(&self) -> ContractId { self.contract_id }
-    pub fn articles(&self) -> &Articles { self.ledger.articles() }
-    pub fn full_state(&self) -> &EffectiveState { self.ledger.state() }
+    pub fn contract_id(&self) -> ContractId {
+        self.contract_id
+    }
+    pub fn articles(&self) -> &Articles {
+        self.ledger.articles()
+    }
+    pub fn full_state(&self) -> &EffectiveState {
+        self.ledger.state()
+    }
+
+    fn seal_auths(
+        &mut self,
+        cells: impl IntoIterator<Item = CellAddr>,
+    ) -> HashMap<CellAddr, AuthToken> {
+        let mut expected = HashMap::new();
+        let mut missing = BTreeMap::<Opid, BTreeSet<u16>>::new();
+        for addr in cells {
+            let cell = self
+                .ledger
+                .state()
+                .raw
+                .owned
+                .get(&addr)
+                .or_else(|| self.known_verification_memory.raw.owned.get(&addr))
+                .or_else(|| self.genesis_verification_memory.raw.owned.get(&addr));
+            if let Some(cell) = cell {
+                expected.insert(addr, cell.auth);
+            } else {
+                missing.entry(addr.opid).or_default().insert(addr.pos);
+            }
+        }
+        if missing.is_empty() {
+            return expected;
+        }
+        let genesis = self.contract_genesis_operation();
+        let genesis_opid = genesis.opid();
+        if let Some(positions) = missing.remove(&genesis_opid) {
+            for pos in positions {
+                if let Some(cell) = genesis.destructible_out.get(usize::from(pos)) {
+                    expected.insert(CellAddr::new(genesis_opid, pos), cell.auth);
+                }
+            }
+        }
+        missing.retain(|opid, _| self.valid_cache.contains(opid));
+        self.ledger
+            .with_session(|session| {
+                let missing = missing.into_iter().collect::<Vec<_>>();
+                for chunk in missing.chunks(512) {
+                    session.preload_operations(chunk.iter().map(|(opid, _)| *opid));
+                    for (opid, positions) in chunk {
+                        let operation = session.operation(*opid);
+                        for &pos in positions {
+                            if let Some(cell) = operation.destructible_out.get(usize::from(pos)) {
+                                expected.insert(CellAddr::new(*opid, pos), cell.auth);
+                            }
+                        }
+                    }
+                }
+                Ok::<_, std::convert::Infallible>(())
+            })
+            .expect("infallible auth lookup");
+        expected
+    }
 
     pub fn raw_owned_state_cell(&self, addr: CellAddr) -> Option<(StateName, StrictVal)> {
         let cell = self.ledger.state().raw.owned.get(&addr)?;
@@ -1766,7 +1907,9 @@ impl<S: Stock, P: Pile> Contract<S, P> {
     }
 
     fn retrieve_with_session<PS>(ps: &mut PS, opid: Opid) -> Option<SealWitness<P::Seal>>
-    where PS: PileSession<Seal = P::Seal> {
+    where
+        PS: PileSession<Seal = P::Seal>,
+    {
         let wids = ps.op_witness_ids(opid);
         let (status, wid) = wids
             .into_iter()
@@ -1790,20 +1933,29 @@ impl<S: Stock, P: Pile> Contract<S, P> {
         self.ledger
             .operations()
             .map(|(opid, op)| {
-                let up_to = op.destructible_out.len_u16();
-                let rels = self.pile.session().op_relations(opid, up_to);
+                let auths = op
+                    .destructible_out
+                    .iter()
+                    .map(|cell| cell.auth)
+                    .collect::<Vec<_>>();
+                let rels = self.pile.session().op_relations_checked(opid, &auths);
                 (opid, op, rels)
             })
             .collect()
     }
 
-    pub fn trace_ops(&mut self) -> Vec<(Opid, Transition)> { self.ledger.trace_iter().collect() }
+    pub fn trace_ops(&mut self) -> Vec<(Opid, Transition)> {
+        self.ledger.trace_iter().collect()
+    }
 
-    pub fn known_seal_cells(&mut self) -> Vec<CellAddr> { self.pile.session().known_seal_cells() }
+    pub fn known_seal_cells(&mut self) -> Vec<CellAddr> {
+        self.pile.session().known_seal_cells()
+    }
 
     pub fn known_resolved_seals(&mut self) -> Vec<(CellAddr, P::Seal)> {
         let cells = self.known_seal_cells();
-        let definitions = self.pile.session().seals_for(cells);
+        let expected = self.seal_auths(cells);
+        let definitions = self.pile.session().seals_for_checked(expected);
         let mut resolved = Vec::with_capacity(definitions.len());
         for (addr, definition) in definitions {
             self.seal_def_cache.insert(addr, definition.clone());
@@ -1834,7 +1986,9 @@ impl<S: Stock, P: Pile> Contract<S, P> {
     /// Genesis/Mined producer. It batches the witness lookups and at worst omits a
     /// resolvable cell, which only makes the consignment larger, never unsound.
     pub fn known_resolvable_seal_cells(&mut self) -> Vec<CellAddr>
-    where <P::Seal as RgbSeal>::WitnessId: Copy + Ord {
+    where
+        <P::Seal as RgbSeal>::WitnessId: Copy + Ord,
+    {
         let total_started_at = Instant::now();
         let known_cells_started_at = Instant::now();
         let cells = self.known_seal_cells();
@@ -1844,7 +1998,8 @@ impl<S: Stock, P: Pile> Contract<S, P> {
         let member_cells = cells.iter().copied().collect::<HashSet<_>>();
         let membership_set_us = membership_set_started_at.elapsed().as_micros();
         let seals_for_started_at = Instant::now();
-        let definitions = self.pile.session().seals_for(cells);
+        let expected = self.seal_auths(cells);
+        let definitions = self.pile.session().seals_for_checked(expected);
         let seals_for_query_us = seals_for_started_at.elapsed().as_micros();
         let seal_definitions = definitions.len();
         let mut resolvable = Vec::with_capacity(definitions.len());
@@ -1910,8 +2065,7 @@ impl<S: Stock, P: Pile> Contract<S, P> {
             .witness_statuses_for(all_wids.into_iter())
             .into_iter()
             .collect::<BTreeMap<<P::Seal as RgbSeal>::WitnessId, WitnessStatus>>();
-        phase_stats.witness_statuses_query_us =
-            witness_statuses_started_at.elapsed().as_micros();
+        phase_stats.witness_statuses_query_us = witness_statuses_started_at.elapsed().as_micros();
         phase_stats.witness_statuses = statuses.len();
 
         // Diagnostics: how the witness-resolved cells were classified. A cell reported as a
@@ -1982,7 +2136,9 @@ impl<S: Stock, P: Pile> Contract<S, P> {
     /// The existing public boundary method keeps its independent membership check for arbitrary
     /// caller-provided cells.
     pub fn known_resolvable_boundary(&mut self) -> KnownResolvableBoundary
-    where <P::Seal as RgbSeal>::WitnessId: Copy + Ord {
+    where
+        <P::Seal as RgbSeal>::WitnessId: Copy + Ord,
+    {
         let total_started_at = Instant::now();
         let cells = self.known_resolvable_seal_cells();
         let opids = self.boundary_opids_for_member_cells(cells.iter().copied());
@@ -2127,7 +2283,9 @@ impl<S: Stock, P: Pile> Contract<S, P> {
             .witness_statuses_requiring_update(last_block_height, min_confirmations)
     }
 
-    pub fn witnesses(&mut self) -> Vec<Witness<P::Seal>> { self.pile.session().witnesses() }
+    pub fn witnesses(&mut self) -> Vec<Witness<P::Seal>> {
+        self.pile.session().witnesses()
+    }
 
     pub fn witness_status(&mut self, wid: <P::Seal as RgbSeal>::WitnessId) -> WitnessStatus {
         self.pile.session().witness_status(wid)
@@ -2149,7 +2307,17 @@ impl<S: Stock, P: Pile> Contract<S, P> {
     }
 
     pub fn op_seals(&mut self, opid: Opid, up_to: u16) -> OpRels<P::Seal> {
-        self.pile.session().op_relations(opid, up_to)
+        let expected = self.seal_auths((0..up_to).map(|pos| CellAddr::new(opid, pos)));
+        let mut session = self.pile.session();
+        let mut relations = session.op_relations(opid, up_to);
+        relations.defines = SmallOrdMap::new();
+        for (addr, seal) in session.seals_for_checked(expected) {
+            relations
+                .defines
+                .insert(addr.pos, seal)
+                .expect("definitions fit output range");
+        }
+        relations
     }
 
     pub fn seal(&self, seal: &<P::Seal as RgbSeal>::Definition) -> Option<CellAddr> {
@@ -2158,7 +2326,9 @@ impl<S: Stock, P: Pile> Contract<S, P> {
     }
 
     pub fn owned_state_entries(&mut self, name: &StateName) -> Vec<(CellAddr, P::Seal, StrictVal)>
-    where P::Seal: Clone {
+    where
+        P::Seal: Clone,
+    {
         let Some(states) = self.ledger.state().main.owned.get(name) else {
             return vec![];
         };
@@ -2166,7 +2336,10 @@ impl<S: Stock, P: Pile> Contract<S, P> {
         let mut entries = Vec::with_capacity(states.len());
         let mut session = self.pile.session();
         for (addr, data) in states {
-            let Some(seal) = session.seal(*addr) else {
+            let Some(cell) = self.ledger.state().raw.owned.get(addr) else {
+                continue;
+            };
+            let Some(seal) = session.seal_checked(*addr, cell.auth) else {
                 continue;
             };
             if let Some(seal) = seal.to_src() {
@@ -2177,7 +2350,9 @@ impl<S: Stock, P: Pile> Contract<S, P> {
     }
 
     pub fn resolved_owned_state_entries(&mut self, name: &StateName) -> Vec<OwnedState<P::Seal>>
-    where P::Seal: Clone {
+    where
+        P::Seal: Clone,
+    {
         self.state().owned.remove(name).unwrap_or_default()
     }
 
@@ -2214,7 +2389,14 @@ impl<S: Stock, P: Pile> Contract<S, P> {
                 .filter(|addr| states.contains_key(addr))
                 .collect::<Vec<_>>();
             let seals_by_cell = session
-                .seals_for(candidate_cells.iter().copied())
+                .seals_for_checked(candidate_cells.iter().filter_map(|addr| {
+                    self.ledger
+                        .state()
+                        .raw
+                        .owned
+                        .get(addr)
+                        .map(|cell| (*addr, cell.auth))
+                }))
                 .into_iter()
                 .collect::<BTreeMap<_, _>>();
             let unresolved_opids = candidate_cells
@@ -2418,7 +2600,14 @@ impl<S: Stock, P: Pile> Contract<S, P> {
         let seals_by_cell: BTreeMap<CellAddr, <P::Seal as RgbSeal>::Definition> = {
             let mut session = self.pile.session();
             let seals_by_cell = session
-                .seals_for(state_entries.iter().map(|(addr, _)| *addr))
+                .seals_for_checked(state_entries.iter().filter_map(|(addr, _)| {
+                    self.ledger
+                        .state()
+                        .raw
+                        .owned
+                        .get(addr)
+                        .map(|cell| (*addr, cell.auth))
+                }))
                 .into_iter()
                 .collect::<BTreeMap<_, _>>();
             let mut unresolved_opids = BTreeSet::new();
@@ -2550,7 +2739,10 @@ impl<S: Stock, P: Pile> Contract<S, P> {
         for (name, map) in main.owned {
             let mut state = vec![];
             for (addr, data) in map {
-                let Some(seal) = self.pile.session().seal(addr) else {
+                let Some(cell) = self.ledger.state().raw.owned.get(&addr) else {
+                    continue;
+                };
+                let Some(seal) = self.pile.session().seal_checked(addr, cell.auth) else {
                     continue;
                 };
                 if let Some(seal_src) = seal.to_src() {
@@ -2655,7 +2847,9 @@ impl<S: Stock, P: Pile> Contract<S, P> {
     /// Seal membership matches [`Self::state`]: cells whose seal definition is unknown to the
     /// pile are skipped, and a witness-relative definition is expanded once per known witness id.
     pub fn owned_seals(&mut self) -> Vec<P::Seal>
-    where P::Seal: Clone {
+    where
+        P::Seal: Clone,
+    {
         let phase_started_at = Instant::now();
         let mut addrs = self
             .ledger
@@ -2670,7 +2864,14 @@ impl<S: Stock, P: Pile> Contract<S, P> {
         let cells = addrs.len();
 
         let mut session = self.pile.session();
-        let seals_by_cell = session.seals_for(addrs.into_iter());
+        let seals_by_cell = session.seals_for_checked(addrs.into_iter().filter_map(|addr| {
+            self.ledger
+                .state()
+                .raw
+                .owned
+                .get(&addr)
+                .map(|cell| (addr, cell.auth))
+        }));
         let unresolved_opids = seals_by_cell
             .iter()
             .filter(|(_, seal)| seal.to_src().is_none())
@@ -2955,7 +3156,9 @@ impl<S: Stock, P: Pile> Contract<S, P> {
         true
     }
 
-    pub(crate) fn commit_pile_transaction(&mut self) { self.pile.session().commit_transaction(); }
+    pub(crate) fn commit_pile_transaction(&mut self) {
+        self.pile.session().commit_transaction();
+    }
 
     fn flush_pending_witness_updates(&mut self) -> usize {
         if self.pending_witness_updates.is_empty() {
@@ -3024,7 +3227,12 @@ impl<S: Stock, P: Pile> Contract<S, P> {
     where
         PS: PileSession<Seal = P::Seal>,
     {
-        let defined_seals = ps.seals(opid, op.destructible_out.len_u16());
+        let auths = op
+            .destructible_out
+            .iter()
+            .map(|cell| cell.auth)
+            .collect::<Vec<_>>();
+        let defined_seals = ps.seals_checked(opid, &auths);
         let witness = Self::retrieve_with_session(ps, opid);
         OperationSeals { operation: op.clone(), defined_seals, witness }
     }
@@ -3405,10 +3613,13 @@ impl<S: Stock, P: Pile> Contract<S, P> {
             // absent output cell; the snapshot keeps that knowledge local to this consign.
             let seals_started_at = Instant::now();
             let output_cells = pending.iter().flat_map(|(_, opid, op)| {
-                (0..op.destructible_out.len_u16()).map(|no| CellAddr::new(*opid, no))
+                op.destructible_out
+                    .iter()
+                    .enumerate()
+                    .map(|(no, cell)| (CellAddr::new(*opid, no as u16), cell.auth))
             });
             let mut seal_snapshot: BTreeMap<Opid, SmallOrdMap<u16, _>> = BTreeMap::new();
-            for (addr, seal) in ps.seals_for(output_cells) {
+            for (addr, seal) in ps.seals_for_checked(output_cells) {
                 let _ = seal_snapshot
                     .entry(addr.opid)
                     .or_default()
@@ -4901,10 +5112,18 @@ impl<S: Stock, P: Pile> Memory for Contract<S, P> {
 }
 
 impl<S: Stock, P: Pile> ContractApi<P::Seal> for Contract<S, P> {
-    fn contract_id(&self) -> ContractId { self.ledger.contract_id() }
-    fn codex(&self) -> &Codex { self.ledger.articles().codex() }
-    fn repo(&self) -> &impl LibRepo { self.ledger.articles() }
-    fn memory(&self) -> &impl Memory { self }
+    fn contract_id(&self) -> ContractId {
+        self.ledger.contract_id()
+    }
+    fn codex(&self) -> &Codex {
+        self.ledger.articles().codex()
+    }
+    fn repo(&self) -> &impl LibRepo {
+        self.ledger.articles()
+    }
+    fn memory(&self) -> &impl Memory {
+        self
+    }
     fn is_known(&self, opid: Opid) -> bool {
         let known = self.valid_cache.contains(&opid);
         with_consume_stats(|stats| {
@@ -4947,9 +5166,11 @@ impl<S: Stock, P: Pile> ContractApi<P::Seal> for Contract<S, P> {
     }
 
     fn known_seal(&mut self, addr: CellAddr) -> Option<P::Seal> {
-        if let Some(seal) = self.resolved_seal_cache.get(&addr) {
-            with_consume_stats(|stats| stats.known_seal_cache_hits += 1);
-            return Some(seal.clone());
+        if self.seal_def_cache.contains_key(&addr) || self.consume_seal_defs.contains_key(&addr) {
+            if let Some(seal) = self.resolved_seal_cache.get(&addr) {
+                with_consume_stats(|stats| stats.known_seal_cache_hits += 1);
+                return Some(seal.clone());
+            }
         }
 
         let definition = if let Some(definition) = self.seal_def_cache.get(&addr) {
@@ -4959,36 +5180,24 @@ impl<S: Stock, P: Pile> ContractApi<P::Seal> for Contract<S, P> {
             // `preload_destructible_input_seals` survive here after `seal_def_cache` evicts them,
             // so a deep closure resolves them from memory instead of a per-cell DB round-trip.
             definition.clone()
-        } else if let Some(definition) = self.external_seal_def_cache.get(&addr) {
-            let definition = definition.clone();
-            self.seal_def_cache.insert(addr, definition.clone());
-            self.prune_contract_caches();
-            with_consume_stats(|stats| {
-                stats.seals_known_external_hits += 1;
-            });
-            definition
         } else {
+            let auth = self.seal_auths([addr]).remove(&addr)?;
+            let external = self
+                .external_seal_def_cache
+                .get(&addr)
+                .filter(|definition| definition.auth_token() == auth)
+                .cloned();
             let db_started_at = Instant::now();
-            let seal = self.pile.session().seal(addr);
+            let seal = external.or_else(|| self.pile.session().seal_checked(addr, auth));
             let db_elapsed_ms = db_started_at.elapsed().as_millis();
             with_consume_stats(|stats| {
                 stats.known_seal_db_checks += 1;
                 stats.known_seal_db_elapsed_ms += db_elapsed_ms;
             });
-            match seal {
-                Some(definition) => {
-                    self.seal_def_cache.insert(addr, definition.clone());
-                    self.prune_contract_caches();
-                    definition
-                }
-                None => {
-                    let seal = self.external_resolved_seal_cache.get(&addr).cloned();
-                    if seal.is_some() {
-                        with_consume_stats(|stats| stats.known_seal_external_hits += 1);
-                    }
-                    return seal;
-                }
-            }
+            let definition = seal?;
+            self.seal_def_cache.insert(addr, definition.clone());
+            self.prune_contract_caches();
+            definition
         };
         if let Some(seal) = definition.to_src() {
             self.resolved_seal_cache.insert(addr, seal.clone());
@@ -4996,10 +5205,7 @@ impl<S: Stock, P: Pile> ContractApi<P::Seal> for Contract<S, P> {
             return Some(seal);
         }
         let Some(witness) = self.retrieve(addr.opid) else {
-            let seal = self.external_resolved_seal_cache.get(&addr).cloned();
-            if seal.is_some() {
-                with_consume_stats(|stats| stats.known_seal_external_hits += 1);
-            } else {
+            {
                 // The cell has a witness-relative definition (to_src was None) but the producing
                 // operation's witness cannot be retrieved, so the seal is unresolvable and accept
                 // is about to fail with SealUnknown. Dump the producer's live witness view so the
@@ -5022,7 +5228,7 @@ impl<S: Stock, P: Pile> ContractApi<P::Seal> for Contract<S, P> {
                     "witness-relative known-seal cell has no retrievable producer witness"
                 );
             }
-            return seal;
+            return None;
         };
         let seal = definition.resolve(witness.published.pub_id());
         self.resolved_seal_cache.insert(addr, seal.clone());
@@ -5072,12 +5278,7 @@ impl<S: Stock, P: Pile> ContractApi<P::Seal> for Contract<S, P> {
         if external_cached {
             self.seal_def_cache.extend(seals.iter().map(|(no, seal)| {
                 let addr = CellAddr::new(opid, *no);
-                let seal = self
-                    .external_seal_def_cache
-                    .get(&addr)
-                    .cloned()
-                    .unwrap_or_else(|| seal.clone());
-                (addr, seal)
+                (addr, seal.clone())
             }));
             self.prune_contract_caches();
             self.duplicate_seal_def_cache

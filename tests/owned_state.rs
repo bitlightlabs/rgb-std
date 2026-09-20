@@ -14,12 +14,84 @@ use bp::seals::{Anchor, TxoSeal, WTxoSeal};
 use bp::{LockTime, Tx};
 use commit_verify::{Digest, DigestExt, Sha256};
 use hypersonic::{CallParams, CellAddr};
-use rgb::{take_last_known_resolvable_boundary_phase_stats, CoreParams, NamedState, Outpoint};
+use rgb::{
+    take_last_known_resolvable_boundary_phase_stats, Contract, CoreParams, NamedState, Outpoint,
+    Pile, PileSession,
+};
+use rgb_persist_fs::{PileFs, StockFs};
 use rgbcore::{ContractApi, RgbSealDef};
 use single_use_seals::SealWitness;
 use strict_encoding::{vname, StrictDumb};
 
 use crate::utils::setup;
+
+#[test]
+fn checked_pile_defaults_preserve_positions_and_filter_wrong_auth() {
+    let name = "CheckedPileDefaults";
+    let mut contract = setup(name);
+    let cell = *contract.full_state().raw.owned.keys().next().unwrap();
+    let relations = contract.op_seals(cell.opid, 2);
+    let own = relations.defines[&cell.pos];
+    let other_pos = 1 - cell.pos;
+    let foreign = relations.defines[&other_pos];
+    assert_ne!(own.auth_token(), foreign.auth_token());
+    let path = std::path::PathBuf::from(format!("tests/data/{name}.contract"));
+    drop(contract);
+    let mut pile = PileFs::<TxoSeal>::load(path).unwrap();
+    let mut session = pile.session();
+    assert_eq!(session.seal_checked(cell, own.auth_token()), Some(own));
+    assert_eq!(session.seal_checked(cell, foreign.auth_token()), None);
+    assert_eq!(session.seals_for_checked([(cell, own.auth_token())]), vec![(cell, own)]);
+    assert!(session
+        .seals_for_checked([(cell, foreign.auth_token())])
+        .is_empty());
+    let auths = [relations.defines[&0].auth_token(), relations.defines[&1].auth_token()];
+    assert_eq!(session.seals_checked(cell.opid, &auths), relations.defines);
+    let sparse = session.seals_checked(cell.opid, &[auths[1], auths[1]]);
+    assert_eq!(sparse.len(), 1);
+    assert_eq!(sparse.get(&1), relations.defines.get(&1));
+    assert!(session.seals_for_checked([]).is_empty());
+}
+
+#[test]
+fn cold_contract_rejects_poisoned_external_definition_and_resolved_caches() {
+    let name = "CheckedExternalCaches";
+    let mut contract = setup(name);
+    let cells = contract
+        .full_state()
+        .raw
+        .owned
+        .keys()
+        .copied()
+        .collect::<Vec<_>>();
+    let resolved = contract.known_resolved_seals();
+    let (cell, own) = resolved
+        .iter()
+        .copied()
+        .find(|(addr, _)| !cells.contains(addr))
+        .unwrap();
+    let (other, foreign) = resolved
+        .iter()
+        .copied()
+        .find(|(_, seal)| *seal != own)
+        .unwrap();
+    let foreign_definition = contract.op_seals(other.opid, other.pos + 1).defines[&other.pos];
+    assert_ne!(own, foreign);
+    let path = std::path::PathBuf::from(format!("tests/data/{name}.contract"));
+    drop(contract);
+    let mut contract = Contract::<StockFs, PileFs<TxoSeal>>::load(path.clone(), path).unwrap();
+    contract.extend_external_seal_definitions([(cell, foreign_definition)]);
+    contract.extend_external_resolved_seals([(cell, foreign)]);
+    assert_eq!(contract.known_seal(cell), Some(own));
+    assert_eq!(contract.known_seal(cell), Some(own));
+    let absent = CellAddr::new(cell.opid, u16::MAX);
+    contract.extend_external_seal_definitions([(absent, foreign_definition)]);
+    contract.extend_external_resolved_seals([(absent, foreign)]);
+    assert_eq!(contract.known_seal(absent), None);
+    let resolved = contract.known_resolved_seals();
+    assert!(!cells.contains(&cell));
+    assert!(resolved.contains(&(cell, own)), "the historical spent cell must remain resolvable");
+}
 
 /// `owned_seals()` is the batched, status-free replacement for deriving seal membership out of
 /// `state()`; the two must agree cell-for-cell on both direct (external-outpoint) and
@@ -78,7 +150,10 @@ fn owned_seals_matches_state() {
         .flatten()
         .map(|state| state.assignment.seal)
         .collect::<BTreeSet<TxoSeal>>();
-    let got = contract.owned_seals().into_iter().collect::<BTreeSet<TxoSeal>>();
+    let got = contract
+        .owned_seals()
+        .into_iter()
+        .collect::<BTreeSet<TxoSeal>>();
 
     assert!(!got.is_empty());
     assert_eq!(got, expected);
