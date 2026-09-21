@@ -543,6 +543,15 @@ where
         self.with_contract(contract_id, |contract| contract.raw_owned_state_cell(addr), Some(None))
     }
 
+    /// See [`Contract::raw_owned_state_cell_with_auth`].
+    pub fn contract_raw_owned_state_cell_with_auth(
+        &mut self,
+        contract_id: ContractId,
+        addr: CellAddr,
+    ) -> Option<(AuthToken, StateName, StrictVal)> {
+        self.with_contract(contract_id, |contract| contract.raw_owned_state_cell_with_auth(addr), Some(None))
+    }
+
     pub fn contract_resolved_owned_state_entries(
         &mut self,
         contract_id: ContractId,

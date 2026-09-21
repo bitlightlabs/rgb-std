@@ -1795,13 +1795,27 @@ impl<S: Stock, P: Pile> Contract<S, P> {
     }
 
     pub fn raw_owned_state_cell(&self, addr: CellAddr) -> Option<(StateName, StrictVal)> {
+        self.raw_owned_state_cell_with_auth(addr)
+            .map(|(_, name, value)| (name, value))
+    }
+
+    /// Returns the owned state of a cell together with the auth token the cell commits to.
+    ///
+    /// A caller that learns a cell's seal from anywhere but the auth-checked pile reads -- a
+    /// database projection, a cache of its own -- must hold `seal.auth_token()` against this token
+    /// before attributing the cell's value to that seal: the token is what binds the output to its
+    /// seal definition, and nothing else about the cell does. Both come from one lookup of the
+    /// same raw cell, so the token always belongs to the value it is returned with.
+    pub fn raw_owned_state_cell_with_auth(&self, addr: CellAddr) -> Option<(AuthToken, StateName, StrictVal)> {
         let cell = self.ledger.state().raw.owned.get(&addr)?;
-        self.ledger
+        let (name, value) = self
+            .ledger
             .articles()
             .default_api()
             .convert_owned(cell.data, self.ledger.articles().types())
             .ok()
-            .flatten()
+            .flatten()?;
+        Some((cell.auth, name, value))
     }
 
     fn best_op_status_cached(

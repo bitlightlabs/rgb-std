@@ -243,3 +243,45 @@ fn known_resolvable_boundary_matches_membership_checked_path() {
         expected_opids.into_iter().collect::<BTreeSet<_>>()
     );
 }
+
+/// The auth token returned with a cell's value is the one the cell commits to: it matches the
+/// definition of the seal the auth-checked state reports for that cell, and it is the same token
+/// the raw state holds. A caller attributing the value to a seal it learned elsewhere compares
+/// against it.
+#[test]
+fn raw_owned_state_cell_is_returned_with_the_auth_it_commits_to() {
+    let contract = setup("OwnedCellAuth");
+
+    let cells = contract
+        .full_state()
+        .raw
+        .owned
+        .iter()
+        .map(|(addr, cell)| (*addr, cell.auth))
+        .collect::<Vec<_>>();
+    assert!(!cells.is_empty());
+
+    for (addr, auth) in &cells {
+        let (returned_auth, name, value) = contract
+            .raw_owned_state_cell_with_auth(*addr)
+            .expect("every raw owned cell of the fixture converts through the default API");
+        assert_eq!(returned_auth, *auth);
+        assert_eq!(contract.raw_owned_state_cell(*addr), Some((name, value)));
+    }
+
+    // Tokens are per cell: another cell's token is not this cell's.
+    let (first_addr, first_auth) = cells[0];
+    let foreign = cells
+        .iter()
+        .find(|(addr, auth)| *addr != first_addr && *auth != first_auth)
+        .expect("the fixture has cells with distinct auth tokens");
+    let (returned_auth, ..) = contract.raw_owned_state_cell_with_auth(first_addr).unwrap();
+    assert_ne!(returned_auth, foreign.1);
+
+    assert!(contract
+        .raw_owned_state_cell_with_auth(CellAddr::new(
+            strict_encoding::StrictDumb::strict_dumb(),
+            0
+        ))
+        .is_none());
+}
