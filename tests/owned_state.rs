@@ -143,8 +143,21 @@ fn owned_seals_matches_state() {
     };
     contract.apply_witness(op.opid(), SealWitness::new(tx, Anchor::strict_dumb()));
 
-    let expected = contract
-        .state()
+    let cells = contract.full_state().main.owned[&vname!("amount")]
+        .keys()
+        .copied()
+        .collect::<Vec<_>>();
+    let mut expected_entries =
+        contract.resolved_owned_state_entries_for_cells(&vname!("amount"), cells);
+    let actual = contract.state();
+    let mut actual_entries = actual.owned[&vname!("amount")].clone();
+    expected_entries.sort_by_key(|entry| (entry.addr, entry.assignment.seal));
+    actual_entries.sort_by_key(|entry| (entry.addr, entry.assignment.seal));
+    assert_eq!(
+        actual_entries, expected_entries,
+        "full state must preserve cells, data, resolved seals and ancestor statuses"
+    );
+    let expected = actual
         .owned
         .values()
         .flatten()
@@ -284,4 +297,50 @@ fn raw_owned_state_cell_is_returned_with_the_auth_it_commits_to() {
             0
         ))
         .is_none());
+}
+
+#[test]
+fn full_state_retains_seals_across_multiple_checked_batches() {
+    use std::convert::Infallible;
+    use std::fs;
+    use std::path::PathBuf;
+
+    use rgb::{Assignment, CreateParams, Issuer};
+
+    let issuer = Issuer::load("tests/data/Test.issuer", |_, _, _| -> Result<_, Infallible> {
+        unreachable!()
+    })
+    .unwrap();
+    let mut params = CreateParams::new_bitcoin_testnet(issuer.codex_id(), "Test");
+    for _ in 0..300 {
+        params.push_owned_unlocked(
+            "amount",
+            Assignment::new_internal(Outpoint::strict_dumb(), 100u64),
+        );
+    }
+    let path = PathBuf::from("tests/data/FullStateCheckedBatches.contract");
+    if path.exists() {
+        fs::remove_dir_all(&path).unwrap();
+    }
+    fs::create_dir_all(&path).unwrap();
+    let mut noise = Sha256::new();
+    noise.input_raw(b"full-state-checked-batches");
+    let contract =
+        Contract::<StockFs, PileFs<TxoSeal>>::issue(issuer, params.transform(noise), |_| {
+            Ok(path.clone())
+        })
+        .unwrap();
+    drop(contract);
+    let mut contract = Contract::<StockFs, PileFs<TxoSeal>>::load(path.clone(), path).unwrap();
+    let cells = contract.full_state().main.owned[&vname!("amount")]
+        .keys()
+        .copied()
+        .collect::<Vec<_>>();
+    assert_eq!(cells.len(), 300);
+    let mut expected = contract.resolved_owned_state_entries_for_cells(&vname!("amount"), cells);
+    let mut actual = contract.state().owned.remove(&vname!("amount")).unwrap();
+    expected.sort_by_key(|entry| (entry.addr, entry.assignment.seal));
+    actual.sort_by_key(|entry| (entry.addr, entry.assignment.seal));
+    assert_eq!(actual.len(), 300);
+    assert_eq!(actual, expected);
 }

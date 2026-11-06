@@ -2734,6 +2734,25 @@ impl<S: Stock, P: Pile> Contract<S, P> {
     pub fn state(&mut self) -> ContractState<P::Seal> {
         let main = self.ledger.state().main.clone();
 
+        // Keep the actual definitions in this call, independent of a backend's bounded cache.
+        // A related contract may contain many cells without a locally known seal. Resolving
+        // those one at a time turns a blank scan into hundreds of thousands of DB round trips.
+        let raw = &self.ledger.state().raw;
+        let mut expected = main
+            .owned
+            .values()
+            .flat_map(|cells| cells.keys())
+            .filter_map(|addr| raw.owned.get(addr).map(|cell| (*addr, cell.auth)));
+        let mut seals = BTreeMap::new();
+        loop {
+            let batch = expected.by_ref().take(256).collect::<Vec<_>>();
+            if batch.is_empty() {
+                break;
+            }
+            seals.extend(self.pile.session().seals_for_checked(batch));
+        }
+
+
         let mut status_cache = core::mem::take(&mut self.owned_state_status_cache);
         self.ensure_owned_state_status_cache(&mut status_cache);
         let fallback_parent_ops;
@@ -2753,10 +2772,7 @@ impl<S: Stock, P: Pile> Contract<S, P> {
         for (name, map) in main.owned {
             let mut state = vec![];
             for (addr, data) in map {
-                let Some(cell) = self.ledger.state().raw.owned.get(&addr) else {
-                    continue;
-                };
-                let Some(seal) = self.pile.session().seal_checked(addr, cell.auth) else {
+                let Some(seal) = seals.get(&addr).cloned() else {
                     continue;
                 };
                 if let Some(seal_src) = seal.to_src() {
